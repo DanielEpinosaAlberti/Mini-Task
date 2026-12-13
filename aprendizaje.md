@@ -44,3 +44,26 @@ Ciclo TDD de la capacidad nueva GET /v1/tasks/{id}:
   repositorio = acceso a datos.
 - La estructura de repositorio usada por el servicio (save/findById/findAll/findByDone) se mantiene
   estable para poder sustituir la implementacion en memoria por Spring Data JPA en el slice final.
+
+## Slice vertical JPA/H2 (cierre de la practica, README.md)
+
+Operacion vertical elegida: crear una tarea y recuperarla/filtrarla ya persistida,
+de extremo a extremo: POST /v2/tasks (201 + Location) -> GET {Location} ->
+GET /v1/tasks?done=false|true, con 404 para un id inexistente.
+
+- **Persistencia:** Task pasa a @Entity @Table(name="tasks"); TaskRepository extiende
+  JpaRepository<Task, Long> y declara la consulta derivada findByDone(boolean).
+  Se elimina InMemoryTaskRepository; el servicio no cambia sus firmas porque ya dependia
+  de esa misma estructura de metodos (save/findById/findAll/findByDone).
+- **Capas:** TaskService queda @Service @Transactional (lecturas readOnly); el controlador
+  sigue devolviendo TaskResponseDTO y traduciendo TaskNotFoundException a 404 sin cuerpo.
+  Recorrido final: peticion -> controlador -> servicio -> repositorio JPA -> H2.
+- **Esquema:** Flyway V1__create_tasks_table.sql crea tasks(id, title, done) y
+  spring.jpa.hibernate.ddl-auto=validate obliga a Hibernate a validar lo que Flyway crea.
+  Nota de Boot 4: con solo flyway-core la migracion no se ejecutaba (Schema validation:
+  missing table [tasks]); la dependencia correcta es spring-boot-starter-flyway.
+- **Verificacion (integracion real, sin mocks):** TaskHttpIntegrationTest crea con titulo
+  "  Tarea integrada  " (el servicio lo guarda sin espacios extremos), sigue la cabecera
+  Location, y comprueba el filtro ?done=false (1) y ?done=true (0); ademas el 404 de un id
+  inexistente. Log: Successfully applied 1 migration to schema "PUBLIC".
+- **Resultado:** ./mvnw test -> 15 tests, 0 fallos (dominio, servicio, MVC V1/V2 e integracion).
